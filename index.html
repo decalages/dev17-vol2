@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEV17 — Volume 2</title>
+<style>
+  :root {
+    --bg: #0e0e0e;
+    --ink: #f2f1ed;
+    --red: #ff3b2f;
+    --muted: #6b6b66;
+    --u: min(1vw, 1.78vh); /* responsive unit, 16:9 friendly */
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+  }
+  .screen {
+    position: fixed; inset: 0;
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    grid-template-rows: auto 1fr auto;
+    column-gap: calc(var(--u) * 2);
+    padding: calc(var(--u) * 4);
+  }
+  canvas {
+    position: absolute;
+    top: 0; right: 0;
+    width: 46%; height: 100%;
+  }
+  .top, .bottom { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; position: relative; z-index: 1; }
+  .label {
+    font-size: calc(var(--u) * 1.15);
+    font-weight: 500;
+    letter-spacing: .02em;
+    line-height: 1.35;
+  }
+  .label .muted { color: var(--muted); }
+  .top .l1 { grid-column: 1 / 4; }
+  .top .l2 { grid-column: 4 / 7; }
+  .rule {
+    grid-column: 1 / 7;
+    height: 2px; background: var(--ink);
+    margin-bottom: calc(var(--u) * 1.4);
+  }
+
+  .title {
+    grid-column: 1 / 8;
+    align-self: center;
+    position: relative; z-index: 1;
+  }
+  .title h1 {
+    font-weight: 700;
+    font-size: calc(var(--u) * 14);
+    line-height: .82;
+    letter-spacing: -.055em;
+    margin-left: -.06em;
+    display: flex;
+  }
+  .title h1 span {
+    display: inline-block;
+    animation: wave 7s cubic-bezier(.45,0,.25,1) infinite;
+    animation-delay: calc(var(--i) * .18s);
+  }
+  .title h2 {
+    font-weight: 700;
+    font-size: calc(var(--u) * 6.2);
+    line-height: 1;
+    letter-spacing: -.04em;
+    margin-top: calc(var(--u) * 1.6);
+    display: flex; align-items: baseline; gap: .3em;
+  }
+  .title h2 .dot {
+    width: .32em; height: .32em; background: var(--red); border-radius: 50%;
+    display: inline-block; transform: translateY(-.08em);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  .title p {
+    margin-top: calc(var(--u) * 2.4);
+    font-size: calc(var(--u) * 1.9);
+    font-weight: 500;
+    letter-spacing: -.01em;
+    max-width: 28ch;
+    line-height: 1.2;
+  }
+  .title p span { color: var(--red); }
+
+  .bottom { align-items: end; }
+  .date, .clock {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.04em;
+    line-height: .9;
+  }
+  .date { grid-column: 1 / 4; font-size: calc(var(--u) * 4.2); }
+  .clockwrap { grid-column: 4 / 7; }
+  .clock { font-size: calc(var(--u) * 4.2); }
+  .clock .sec { color: var(--red); }
+  .bottom .label { margin-bottom: calc(var(--u) * .8); }
+  .bottom .rule2 { grid-column: 1 / 7; height: 2px; background: var(--ink); margin-bottom: calc(var(--u) * 1.4); }
+
+  .wifi {
+    grid-column: 8 / 13; grid-row: 1 / 4;
+    justify-self: end; align-self: end;
+    --qr: calc(var(--u) * 9);
+    display: flex; align-items: flex-end; gap: calc(var(--u) * 1.6);
+    background: var(--bg);
+    /* dark margin all around keeps the animated dots away from the code (quiet zone) */
+    padding: calc(var(--u) * 1.6);
+    margin: 0 calc(var(--u) * -1.6) calc(var(--u) * -1.6) 0;
+  }
+  .wifi img {
+    width: var(--qr); height: var(--qr); display: block;
+    filter: invert(1);           /* dark mode: light modules on black */
+    mix-blend-mode: lighten;     /* black becomes transparent: only the light modules show */
+  }
+  .wifi .label { color: var(--muted); }
+  .wifi .info {
+    /* same height as the QR: label on top edge, password on bottom edge */
+    height: var(--qr);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .wifi .val {
+    font-weight: 700; font-size: calc(var(--u) * 1.9);
+    letter-spacing: -.01em; line-height: 1;
+  }
+  .wifi .val.pw { font-variant-numeric: tabular-nums; }
+  .wifi .label { margin-bottom: calc(var(--u) * .3) !important; }
+
+  body { cursor: pointer; user-select: none; }
+  body.idle { cursor: none; }
+
+  @keyframes pulse {
+    0%, 100% { transform: translateY(-.08em) scale(1); opacity: 1; }
+    50% { transform: translateY(-.08em) scale(.7); opacity: .55; }
+  }
+  /* a slow pulse travels through the letters, like a signal through layers */
+  @keyframes wave {
+    0%, 22%, 100% { transform: translateY(0); color: var(--ink); }
+    8%            { transform: translateY(-.035em); color: var(--red); }
+  }
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<main class="screen">
+  <div class="top">
+    <div class="rule"></div>
+  </div>
+
+  <div class="title">
+    <h1 aria-label="DEV17"><span style="--i:0">D</span><span style="--i:1">E</span><span style="--i:2">V</span><span style="--i:3">1</span><span style="--i:4">7</span></h1>
+    <h2>volume #2 <span class="dot"></span></h2>
+    <p>Développer avec l’intelligence artificielle<span>.</span></p>
+  </div>
+
+  <div class="bottom">
+    <div class="rule2"></div>
+    <div class="label" style="grid-column:1/4">Date</div>
+    <div class="label" style="grid-column:4/7">Heure</div>
+    <div class="date">08.12.2026</div>
+    <div class="clockwrap"><div class="clock" id="clock">00:00<span class="sec">:00</span></div></div>
+    <div class="wifi">
+      <div class="info">
+        <div><div class="label muted">Wi-Fi</div><div class="val">GUEST</div></div>
+        <div><div class="label muted">Mot de passe</div><div class="val pw">d7F4xpK76FDm54</div></div>
+      </div>
+      <img src="wifi-qr.png" alt="QR code Wi-Fi GUEST">
+    </div>
+  </div>
+</main>
+
+<script>
+/* ---------- Clock ---------- */
+const clockEl = document.getElementById('clock');
+const pad = n => String(n).padStart(2, '0');
+// before the event starts, the clock stays fixed on the start time
+const START = new Date(2026, 11, 8, 18, 30, 0); // 08.12.2026 18:30 local time
+function tick() {
+  const now = new Date();
+  const d = now < START ? START : now;
+  clockEl.innerHTML = `${pad(d.getHours())}:${pad(d.getMinutes())}<span class="sec">:${pad(d.getSeconds())}</span>`;
+}
+tick();
+setInterval(tick, 250);
+
+/* ---------- Fullscreen ---------- */
+function toggleFS() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+}
+// single click anywhere on the screen toggles fullscreen
+document.addEventListener('click', toggleFS);
+document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFS(); });
+
+// hide cursor when idle
+let idleT;
+document.addEventListener('mousemove', () => {
+  document.body.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(() => document.body.classList.add('idle'), 2500);
+});
+
+/* ---------- Animated field: a grid of "neurons" activated by travelling waves ---------- */
+const cv = document.getElementById('field');
+const ctx = cv.getContext('2d');
+let W, H, dpr, cols, rows, step, ox, oy;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  step = Math.max(18, Math.min(W, H) / 22);
+  cols = Math.floor((W - step) / step);
+  rows = Math.floor((H - step * 2) / step);
+  ox = (W - (cols - 1) * step) / 2;
+  oy = (H - (rows - 1) * step) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// a few slow "attention" sources drifting on Lissajous paths
+const sources = [
+  { ax: .35, ay: .30, fx: .11, fy: .07, p: 0 },
+  { ax: .30, ay: .38, fx: .06, fy: .09, p: 2.1 },
+  { ax: .25, ay: .25, fx: .08, fy: .05, p: 4.0 },
+];
+
+function draw(ms) {
+  const t = ms / 1000;
+  ctx.clearRect(0, 0, W, H);
+
+  const pts = sources.map(s => ({
+    x: W / 2 + Math.sin(t * s.fx * 2 + s.p) * W * s.ax,
+    y: H / 2 + Math.cos(t * s.fy * 2 + s.p * 1.3) * H * s.ay,
+  }));
+
+  const maxR = step * 0.34;
+  const hot = [];
+
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const x = ox + i * step, y = oy + j * step;
+      let v = 0;
+      for (const p of pts) {
+        const dx = (x - p.x) / step, dy = (y - p.y) / step;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        v += Math.exp(-d * d / 18) * (0.6 + 0.4 * Math.sin(d * 0.9 - t * 2.2));
+      }
+      // slow diagonal sweep, like a forward pass through layers
+      v += 0.18 * (0.5 + 0.5 * Math.sin((i + j * .5) * 0.35 - t * 1.1));
+      v = Math.min(1, v);
+
+      const r = 1.2 + v * maxR;
+      if (v > 0.82) {
+        ctx.fillStyle = '#ff3b2f';
+        hot.push([x, y]);
+      } else {
+        ctx.fillStyle = `rgba(242,241,237,${0.18 + v * 0.82})`;
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // thin connections between nearby activated nodes
+  ctx.strokeStyle = 'rgba(255,59,47,.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const lim = (step * 1.5) ** 2;
+  for (let a = 0; a < hot.length; a++) {
+    for (let b = a + 1; b < hot.length; b++) {
+      const dx = hot[a][0] - hot[b][0], dy = hot[a][1] - hot[b][1];
+      if (dx * dx + dy * dy <= lim) {
+        ctx.moveTo(hot[a][0], hot[a][1]);
+        ctx.lineTo(hot[b][0], hot[b][1]);
+      }
+    }
+  }
+  ctx.stroke();
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
